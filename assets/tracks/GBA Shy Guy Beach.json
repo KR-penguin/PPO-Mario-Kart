@@ -1,0 +1,19 @@
+{
+  "name": "GBA Shy Guy Beach",
+  "difficulty": "medium",
+  "start_angle": 90.0,
+  "checkpoint_order": [
+    {
+      "x": 6082.0,
+      "y": 1961.5
+    },
+    {
+      "x": 2992.0,
+      "y": 3280.5
+    },
+    {
+      "x": 2443.5,
+      "y": 1067.5
+    }
+  ]
+}

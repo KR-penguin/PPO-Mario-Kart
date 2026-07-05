@@ -1,0 +1,106 @@
+# Phase 8-B — 트로피 이미지 + 승리 이펙트
+
+direction: down
+
+# ============================================================
+# BEFORE
+# ============================================================
+before: "BEFORE — 승리 화면" {
+  style.font-size: 18
+
+  layout: |md
+    ┌──────────────────────────────────────┐
+    │ ░░░░░░░░░░░░░░░ (가장자리 깜빡임)     │
+    │ ✦ confetti 입자 168 ✦                │
+    │                                       │
+    │            승리!  ← 펄스 글자          │
+    │                                       │
+    │ ✦                                  ✦  │
+    └──────────────────────────────────────┘
+  |
+}
+
+# ============================================================
+# AFTER
+# ============================================================
+after: "AFTER — 트로피 추가" {
+  style.font-size: 18
+
+  layout: |md
+    ┌──────────────────────────────────────┐
+    │ ░░░░░░░░░░░░░░░                       │
+    │ ✦ confetti 168 ✦                     │
+    │           🏆 (트로피 240×240)         │
+    │           5% 펄스                    │
+    │                                       │
+    │            승리!  ← 10% 펄스          │
+    │                                       │
+    │ ✦                                  ✦  │
+    └──────────────────────────────────────┘
+  |
+  style.fill: "#CCFFCC"
+}
+
+# ============================================================
+# 클래스 변경
+# ============================================================
+class_change: "Celebration class" {
+  style.font-size: 18
+
+  state: |md
+    + _trophy: pygame.Surface | None  (lazy load)
+  |
+
+  methods: |md
+    + _load_trophy() -> Surface
+      ├─ os.path.join("assets","ui","trophy.png")
+      ├─ smoothscale(740 → 240)
+      └─ fallback: sentinel 1×1 surface
+
+    _draw_victory():
+      ├─ 가장자리 깜빡임 (기존)
+      ├─ confetti 입자 (기존)
+      ├─ [NEW] 트로피 — 5% 펄스, y=HEIGHT/2-180
+      └─ 글자 — 10% 펄스, y=HEIGHT/2+40 (이전 HEIGHT/2)
+  |
+  style.fill: "#CFE2FF"
+}
+
+# ============================================================
+# fallback 흐름
+# ============================================================
+fallback: "파일 없을 때 안전 fallback" {
+  shape: sequence_diagram
+
+  cel: "Celebration"
+  fs: "filesystem"
+
+  cel -> fs: "load trophy.png"
+  fs -> cel: "FileNotFoundError"
+  cel -> cel: "_trophy = 1×1 sentinel"
+
+  cel -> cel: "_draw_victory()"
+  cel -> cel: "if trophy.width > 1 → 그리기"
+  cel -> cel: "else → 스킵 (게임 정상 동작)"
+}
+
+# ============================================================
+# 테스트
+# ============================================================
+tests: "tests/test_celebration.py (신규 5 케이스)" {
+  shape: rectangle
+  style.fill: "#FFF3CD"
+  txt: |md
+    - test_trophy_loads_if_file_exists       (실제 PNG 로드)
+    - test_trophy_fallback_when_missing      (monkeypatch path)
+    - test_trophy_cached                     (두 번 호출 동일 surface)
+    - test_celebration_victory_runs          (5 frame 정상)
+    - test_celebration_defeat_runs           (defeat 경로)
+
+    fixture: pygame.display + pygame.font 초기화
+  |
+}
+
+total: "전체 테스트: 35 → 40 passed" {
+  style.fill: "#CCFFCC"
+}

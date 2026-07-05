@@ -1,0 +1,396 @@
+# Phase 1 — Wall Collision Physicalization
+# 전체 아키텍처 + 변경 포커싱 다이어그램 (D2)
+
+direction: down
+
+# ============================================================
+# 전체 아키텍처 (after Phase 1)
+# ============================================================
+architecture: {
+  label: "Overall Architecture (after Phase 1)"
+  style.font-size: 20
+
+  main: "main.py" {
+    shape: rectangle
+    style.fill: "#FFF3CD"
+    play_manual
+    train_ai
+    test_ai
+  }
+
+  env: "RacingEnv\n(racing_env.py)" {
+    shape: rectangle
+    style.fill: "#D1E7DD"
+    step
+    reset
+    _get_obs
+    render
+  }
+
+  car: "Car\n(car.py)" {
+    shape: rectangle
+    style.fill: "#CFE2FF"
+    update
+    crash: "crash()\n[CHANGED]" {
+      style.fill: "#FFCCCC"
+    }
+    get_sensor_data
+    is_out_of_bounds
+  }
+
+  track: "Track\n(track.py)" {
+    shape: rectangle
+    style.fill: "#E2DAF1"
+    is_off_track
+    is_out_of_map
+    is_goal
+    get_color_at
+  }
+
+  renderer: "GameRenderer\n(renderer.py)" {
+    shape: rectangle
+    style.fill: "#FCE5CD"
+    render
+    init_pygame
+  }
+
+  sb3: "stable_baselines3\nPPO" {
+    shape: cylinder
+    style.fill: "#F8D7DA"
+  }
+
+  main.play_manual -> env.step
+  main.train_ai -> sb3
+  main.test_ai -> sb3
+  sb3 -> env.step
+  env.step -> car.update
+  env.step -> car.crash
+  env.step -> track.is_off_track
+  env.step -> track.is_out_of_map
+  env.step -> track.is_goal
+  env._get_obs -> car.get_sensor_data
+  car.get_sensor_data -> track
+  env.render -> renderer
+  renderer -> track
+}
+
+# ============================================================
+# Phase 1 변경 포커싱
+# ============================================================
+phase1_focus: "Phase 1 Focus: step() control flow" {
+  style.font-size: 20
+
+  before: "BEFORE" {
+    style.fill: "#FFE5E5"
+
+    step_b: "RacingEnv.step()"
+    update_b: "car.update()"
+    obs_bug_b: "_get_obs()\n(BEFORE collision handling — BUG)" {
+      style.fill: "#FFAAAA"
+    }
+    off_map_b: "is_out_of_map?" {
+      shape: diamond
+    }
+    terminate_b: "reward = -100\nterminated = True\n[EPISODE OVER]" {
+      style.fill: "#FF6666"
+    }
+    off_track_b: "is_off_track?" {
+      shape: diamond
+    }
+    crash_old_b: "car.crash()\nspeed = -speed * 0.5\n(bouncy)" {
+      style.fill: "#FFCCCC"
+    }
+    goal_b: "is_goal?" {
+      shape: diamond
+    }
+    win_b: "reward = +500\nterminated = True"
+
+    step_b -> update_b
+    update_b -> obs_bug_b
+    obs_bug_b -> off_map_b
+    off_map_b -> terminate_b: "yes"
+    off_map_b -> off_track_b: "no"
+    off_track_b -> crash_old_b: "yes"
+    off_track_b -> goal_b: "no"
+    goal_b -> win_b: "yes"
+  }
+
+  after: "AFTER (Phase 1)" {
+    style.fill: "#E5FFE5"
+
+    step_a: "RacingEnv.step()"
+    update_a: "car.update()"
+    off_map_a: "is_out_of_map?" {
+      shape: diamond
+    }
+    clamp_a: "car.crash()\n+ clamp(x,y) to map\n+ sync prev_x/prev_y\n[NO TERMINATE]" {
+      style.fill: "#AAFFAA"
+    }
+    off_track_a: "is_off_track?" {
+      shape: diamond
+    }
+    crash_new_a: "car.crash()\nspeed = 0.0\n(stop)" {
+      style.fill: "#CCFFCC"
+    }
+    goal_a: "is_goal?" {
+      shape: diamond
+    }
+    win_a: "reward = +500\nterminated = True"
+    obs_a: "_get_obs()\n(AFTER collision — fixed order)" {
+      style.fill: "#AAFFAA"
+    }
+    truncated_a: "truncated = (frames > 1500)"
+
+    step_a -> update_a
+    update_a -> off_map_a
+    off_map_a -> clamp_a: "yes"
+    clamp_a -> obs_a
+    off_map_a -> off_track_a: "no"
+    off_track_a -> crash_new_a: "yes"
+    crash_new_a -> obs_a
+    off_track_a -> goal_a: "no"
+    goal_a -> win_a: "yes"
+    win_a -> obs_a
+    goal_a -> obs_a: "no"
+    obs_a -> truncated_a
+  }
+}
+
+# ============================================================
+# 종료 조건 변화 표
+# ============================================================
+termination_change: "Termination Policy Change" {
+  style.font-size: 18
+  shape: rectangle
+
+  txt: |md
+    | Event           | Before                  | After                       |
+    |-----------------|-------------------------|-----------------------------|
+    | Off-track grass | crash, continue         | crash, continue (same)      |
+    | Out of map      | **-100 + terminate**    | **crash + clamp, continue** |
+    | Goal            | +500 + terminate        | +500 + terminate (same)     |
+    | Frame > 1500    | truncate                | truncate (same)             |
+  |
+}
+
+# ============================================================
+# Phase 1 HOTFIX — sliding collision + goal color + PPO path
+# ============================================================
+phase1_hotfix: "Phase 1 Hotfix — reported & found issues" {
+  style.font-size: 20
+
+  sliding: "Sliding Collision (racing_env.step)" {
+    style.fill: "#E5FFE5"
+
+    update: "car.update()\n→ produces (nx, ny)"
+    px_py: "prev (px, py) saved\ninside car.update"
+    try_x: "Try X-only:\nx=nx, y=py" {
+      shape: parallelogram
+    }
+    x_check: "is_off_track?" {
+      shape: diamond
+    }
+    revert_x: "x = px (X blocked)"
+    try_y: "Try Y-only:\nuse current x, y=ny" {
+      shape: parallelogram
+    }
+    y_check: "is_off_track?" {
+      shape: diamond
+    }
+    revert_y: "y = py (Y blocked)"
+    clamp: "clamp(x,y) into map bounds"
+    speed_logic: "x_blocked AND y_blocked → speed=0\nelse if either → speed *= 0.5\n(slides along wall)" {
+      style.fill: "#AAFFAA"
+    }
+
+    update -> px_py
+    px_py -> try_x
+    try_x -> x_check
+    x_check -> revert_x: "yes"
+    x_check -> try_y: "no"
+    revert_x -> try_y
+    try_y -> y_check
+    y_check -> revert_y: "yes"
+    y_check -> clamp: "no"
+    revert_y -> clamp
+    clamp -> speed_logic
+  }
+
+  steering_fix: "car.update steering gate fix" {
+    style.fill: "#FFF3CD"
+    txt: |md
+      **Before:** `if abs(speed) > 0.1: angle += steering * 5 * (speed/MAX)`
+      → 정지 시 각도 변경 불가 → 벽에 박히면 stuck
+
+      **After:** else branch 추가
+      `else: angle += steering * 2.0`
+      → 정지 상태에서도 약한 회전 (벽 탈출용)
+    |
+  }
+
+  goal_color: "Goal color match (track.py + config.py)" {
+    style.fill: "#D1ECF1"
+    txt: |md
+      **Bug found:** track.png 실제 골 픽셀 색 = (34,177,76)
+      **코드:** COLOR_GOAL = (0,255,0), `==` 정확 비교
+      → `is_goal=False`, `is_off_track=True`
+      → 차가 골 위로 진입 자체 불가능 (학습 실패의 주원인)
+
+      **Resolution:** 사용자가 track.png 의 골 색을 (0,255,0) 으로 새로 칠하기로 합의.
+      코드는 `_color_close(c, target)` 헬퍼로 정리 (tolerance=0 = `==` 동일).
+    |
+  }
+
+  ppo_path: "PPO load path (main.py)" {
+    style.fill: "#F8D7DA"
+    txt: |md
+      **Bug:** `ppo_racing_model.zip` 와 동명의 디렉토리가 공존 →
+      `PPO.load("ppo_racing_model")` 가 디렉토리를 열려다 PermissionError.
+
+      **Fix:** `MODEL_FILE = "ppo_racing_model.zip"` 명시,
+      디렉토리만 있고 zip 없는 케이스는 별도 경고.
+    |
+  }
+}
+
+# ============================================================
+# Phase 1 HOTFIX v2 — substep + backoff (fast-collision stuck)
+# ============================================================
+phase1_hotfix_v2: "Phase 1 Hotfix v2 — fast collision stuck" {
+  style.font-size: 20
+
+  substep: "Substep Sliding (1px per step)" {
+    style.fill: "#E5FFE5"
+
+    enter: "step(): nx, ny / px, py"
+    slide_x: "_slide_axis_x(px, py, nx)\n→ 1px씩 X 전진,\noff-track 직전에 멈춤" {
+      style.fill: "#AAFFAA"
+    }
+    slide_y: "_slide_axis_y(final_x, py, ny)\n→ 1px씩 Y 전진,\noff-track 직전에 멈춤" {
+      style.fill: "#AAFFAA"
+    }
+    decide: "fully_blocked?\n(final == prev?)" {
+      shape: diamond
+    }
+    backoff: "speed = 0\n+ rad 반대방향 1.5px push\n(if push 위치 안전)" {
+      style.fill: "#FFD699"
+    }
+    partial: "speed *= 0.5\n(측면 슬라이드 감속)" {
+      style.fill: "#DCEEFA"
+    }
+    none: "원래 속도 유지"
+
+    enter -> slide_x
+    slide_x -> slide_y
+    slide_y -> decide
+    decide -> backoff: "yes"
+    decide -> partial: "no, but partial"
+    decide -> none: "no, full move"
+  }
+
+  why: "Why backoff?" {
+    shape: rectangle
+    style.fill: "#FFF3CD"
+    txt: |md
+      Substep 만 있으면 정면 충돌 시:
+      1. final = prev (벽 직전)
+      2. speed = 0
+      3. 다음 프레임: speed += accel*0.5 → 다시 박힘 → final = prev → ...
+      4. **위치 안 변함 = 끼는 느낌**
+
+      backoff 1.5px 추가:
+      1. final = prev - 1.5px (벽에서 살짝 떨어짐)
+      2. 다음 프레임에 angle 약간 회전 + 가속해도 같은 위치 아님
+      3. → 빠져나오는 경로 찾을 수 있음
+    |
+  }
+}
+
+# ============================================================
+# Phase 1 HOTFIX v3 — backoff 제거 + StuckDetector
+# ============================================================
+phase1_hotfix_v3: "Phase 1 Hotfix v3 — backoff removed (실무 표준)" {
+  style.font-size: 20
+
+  bug: "v2 회귀 버그" {
+    style.fill: "#FFE5E5"
+    txt: |md
+      v2 의 backoff 가 fully_blocked 일 때 *무조건* 발동.
+      그런데 가만 있는 경우(nx=px, ny=py) 도 fully_blocked=True 임.
+      → 매 프레임 1.5px 뒤로 = "안 움직였는데 후진" 버그.
+    |
+  }
+
+  fix: "v3 변경" {
+    style.fill: "#E5FFE5"
+
+    a: "Remove backoff block" {
+      style.fill: "#AAFFAA"
+      txt: |md
+        - 실무 게임 물리(Box2D 등)는 *정지 객체를 자동으로 안 움직임*
+        - fully_blocked 시 `speed=0` 만, 위치는 prev 그대로
+      |
+    }
+
+    b: "StuckDetector (deque-based)" {
+      style.fill: "#AAFFAA"
+      txt: |md
+        - 최근 60프레임 (xmax-xmin)+(ymax-ymin) < 5px → stuck
+        - truncated=True 로 즉시 종료, 다음 에피소드로
+        - info["stuck"]=True 로 학습 로그 추적 가능
+      |
+    }
+
+    c: "Rotation strength 2.0 → 3.0" {
+      style.fill: "#AAFFAA"
+      txt: |md
+        정지 시 angle 변경 강도 ↑ (180°/sec).
+        backoff 없이도 핸들로 탈출 가능.
+      |
+    }
+
+    d: "MAX_FRAMES 1500 → 900" {
+      style.fill: "#AAFFAA"
+      txt: |md
+        에피소드 상한 15초로 단축.
+        StuckDetector 가 stuck 은 1초 안에 잡으니 굳이 길게 둘 필요 없음.
+      |
+    }
+
+    e: "USE_DETERMINISTIC = False" {
+      style.fill: "#AAFFAA"
+      txt: |md
+        test_ai 에서 정책 분포 샘플링.
+        deterministic=True 가 좁은 통로 실패하는 케이스 대응.
+      |
+    }
+  }
+
+  flow_v3: "step() 최종 흐름" {
+    s1: "car.update(steer, accel)"
+    s2: "substep slide X → Y"
+    s3: "clamp into map"
+    s4: "fully_blocked?" {
+      shape: diamond
+    }
+    s5: "speed = 0\n(no backoff)" {
+      style.fill: "#CFE2FF"
+    }
+    s6: "partial?" {
+      shape: diamond
+    }
+    s7: "speed *= 0.5"
+    s8: "is_goal? → reward=500, terminated"
+    s9: "stuck_detector.update + check\n→ if stuck → truncated"
+    s10: "frames > MAX_FRAMES → truncated"
+
+    s1 -> s2 -> s3 -> s4
+    s4 -> s5: "yes"
+    s4 -> s6: "no"
+    s6 -> s7: "yes"
+    s6 -> s8: "no"
+    s5 -> s8
+    s7 -> s8
+    s8 -> s9 -> s10
+  }
+}

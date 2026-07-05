@@ -1,0 +1,20 @@
+{
+  "name": "Wario's Gold Mine",
+  "difficulty": "hard",
+  "start_angle": 90.0,
+  "checkpoint_order": [
+
+    {
+      "x": 1301.0,
+      "y": 842.0
+    },
+    {
+      "x": 2792.5,
+      "y": 381.0
+    },
+    {
+      "x": 483.5,
+      "y": 3437.5
+    }
+  ]
+}

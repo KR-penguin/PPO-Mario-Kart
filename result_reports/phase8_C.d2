@@ -1,0 +1,115 @@
+# Phase 8-C — 차 선택 UI + game/session.py
+
+direction: down
+
+# ============================================================
+# 새 모듈 / 상태 흐름
+# ============================================================
+session_module: "game/session.py — 글로벌 사용자 선택 상태" {
+  style.fill: "#CFE2FF"
+  body: |md
+    DEFAULT_CAR_COLOR = (50, 130, 255)
+    CAR_OPTIONS = [
+      ((50,130,255),  "파란색"),
+      ((255,220,30),  "노란색"),
+      ((240,240,240), "하얀색"),
+      ((30,30,30),    "검정색"),
+    ]
+
+    @dataclass
+    class Session:
+        car_color: tuple = DEFAULT_CAR_COLOR
+        def reset(): ...
+
+    session = Session()   # module-level singleton
+  |
+}
+
+# ============================================================
+# UI
+# ============================================================
+car_select: "ui/car_select.py" {
+  style.fill: "#FFF3CD"
+  body: |md
+    run_car_select(screen, clock, device):
+      ┌─ 4 카드 가로 배치
+      │   - 선택된 카드 1.2× 확대
+      │   - SpriteCache.get(color) 로 차 sprite 미리보기
+      │   - 라벨 = "파란색" / "노란색" / ...
+      │
+      ├─ nav_left/right    → idx 이동
+      ├─ nav_confirm       → session.car_color = ..., return "menu"
+      ├─ nav_cancel        → 변경 없이 return "menu"
+      └─ 마우스 클릭       → 같은 카드 두 번 = 확정
+  |
+}
+
+# ============================================================
+# 사용 경로
+# ============================================================
+consumers: "session.car_color 를 읽는 곳" {
+  style.fill: "#D1E7DD"
+  body: |md
+    rendering/renderer.py
+      self._blit_car(car, session.car_color, ...)
+
+    rendering/components/minimap.py
+      lum = 0.299*r + 0.587*g + 0.114*b
+      dot = car_color if lum >= 100 else (240,240,240)
+      → 어두운 차(검정) 일 때 흰색 fallback
+  |
+}
+
+# ============================================================
+# 메뉴 등록
+# ============================================================
+menu_change: "메뉴 dispatch + 항목 spacing" {
+  style.fill: "#E2DAF1"
+  body: |md
+    modes/__init__.py:
+      DISPATCH = {
+        ..., "car_select": run_car_select,
+      }
+
+    ui/menu.py:
+      options = [..., ("차 선택","car_select"), ("랭킹","ranking"), ...]
+      # 6 → 7 항목. spacing 동적:
+      spacing = min(90, (HEIGHT - 250) // len(options))
+      btn_h   = min(70, spacing - 10)
+  |
+}
+
+# ============================================================
+# 의존 그래프 (변경분)
+# ============================================================
+deps: "session 의 위치" {
+  direction: right
+  car_select: "ui/car_select.py"
+  session: "game/session.py"
+  renderer: "rendering/renderer.py"
+  minimap: "rendering/components/minimap.py"
+  car_select -> session: "mutate car_color"
+  renderer -> session: "read car_color"
+  minimap -> session: "read car_color"
+}
+
+# ============================================================
+# 테스트
+# ============================================================
+tests: "tests/test_session.py (신규 7)" {
+  shape: rectangle
+  style.fill: "#FFF3CD"
+  txt: |md
+    - default_car_color_is_blue
+    - get_player_color_reflects_session
+    - session_reset_restores_default
+    - car_options_count_is_four
+    - car_options_have_color_and_name
+    - dispatch_includes_car_select
+    - fresh_session_class_has_default
+  |
+}
+
+total: "전체 테스트: 40 → 47 passed" {
+  style.fill: "#CCFFCC"
+}

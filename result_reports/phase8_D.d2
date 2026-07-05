@@ -1,0 +1,131 @@
+# Phase 8-D — 맵 시스템 (PNG + JSON 메타)
+
+direction: down
+
+# ============================================================
+# 포맷
+# ============================================================
+format: "맵 파일 포맷" {
+  style.fill: "#CFE2FF"
+  body: |md
+    assets/tracks/<name>.png   — 픽셀 색 규약 (기존)
+    assets/tracks/<name>.json  — 메타데이터:
+    {
+      "name": "track",
+      "start_angle": 90.0,
+      "checkpoint_order": [
+        {"x": 1910, "y": 781},   # 0번
+        {"x": 4568, "y": 1434},  # 1번
+        {"x": 2310, "y": 2398}   # 2번
+      ]
+    }
+
+    JSON 없으면 자동 검출 + start_angle=90 fallback
+  |
+}
+
+# ============================================================
+# 데이터 흐름
+# ============================================================
+flow: "로드 흐름" {
+  shape: sequence_diagram
+
+  ui: "ui/map_select.py"
+  session: "game/session.py"
+  env: "RacingEnv"
+  loader: "map_loader.load_map"
+  track: "Track"
+
+  ui -> session: "session.current_map = name"
+  env -> session: "current_map 조회"
+  env -> loader: "load_map(name)"
+  loader -> loader: "PNG/JSON 검증 + 파싱"
+  loader -> env: "MapData(name, image_path, start_angle, cp_order)"
+  env -> track: "Track(map_data=MapData)"
+  env -> env: "self.start_angle = MapData.start_angle"
+  track -> track: "checkpoints @property: cp_order 그대로 / 없으면 _detect"
+}
+
+# ============================================================
+# 새/변경 모듈
+# ============================================================
+modules: "모듈 변화" {
+  style.fill: "#D1E7DD"
+  body: |md
+    [신규] game/map_loader.py
+      @dataclass MapData
+      list_maps() / load_map(name) / save_map(MapData, surface)
+
+    [변경] game/track.py
+      Track(image_path=, map_data=)
+      _detect_checkpoints: map_data.checkpoint_order 우선
+
+    [변경] game/env.py
+      RacingEnv(random_spawn=, track_path=, map_name=)
+      self.start_angle (인스턴스 필드, 맵별 다름)
+      _alignment(car_angle, start_angle) — 함수 시그니처 확장
+
+    [변경] game/observation.py
+      build(car, track, cp_progress=0.0, start_angle=None)
+        start_angle None → config.START_ANGLE (기존 호환)
+
+    [변경] game/session.py
+      Session.current_map: str = "track"
+  |
+}
+
+# ============================================================
+# UI 추가
+# ============================================================
+ui_change: "맵 선택 UI" {
+  style.fill: "#FFF3CD"
+  body: |md
+    [신규] ui/map_select.py
+      assets/tracks/*.png 자동 감지
+      좌/우 화살표 + Enter — 카드 3장 visible (selected 가운데)
+      썸네일 240×135 캐시
+
+    [변경] ui/menu.py
+      options 에 ("맵 선택", "map_select") 추가
+
+    [변경] modes/__init__.py
+      DISPATCH["map_select"] = run_map_select
+  |
+}
+
+# ============================================================
+# 호환성
+# ============================================================
+compat: "기존 호환성 보장" {
+  shape: rectangle
+  style.fill: "#E5FFE5"
+  txt: |md
+    Track(image_path="...")   → map_data=None, 자동 검출 (이전 동작)
+    RacingEnv()               → session.current_map (default "track")
+    observation.build(...)    → start_angle 인자 없으면 config 값
+    학습된 모델 zip            → obs shape 동일, 추론 OK
+    track.png + new track.json → 자동 검출과 동일 좌표 → 행동 보존
+  |
+}
+
+# ============================================================
+# 테스트
+# ============================================================
+tests: "tests/test_map_loader.py (신규 9)" {
+  shape: rectangle
+  style.fill: "#FFF3CD"
+  txt: |md
+    - list_maps_empty / list_maps_finds_pngs
+    - load_map_without_json_uses_defaults
+    - load_map_with_json_uses_metadata
+    - load_map_invalid_json_falls_back
+    - load_map_missing_png_raises
+    - save_map_writes_both_files
+    - track_uses_map_data_checkpoint_order
+    - default_map_has_json  (assets/tracks/track.json 검증)
+  |
+}
+
+total: "전체 테스트: 60 → 69 passed" {
+  style.fill: "#CCFFCC"
+}

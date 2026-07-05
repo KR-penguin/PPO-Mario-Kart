@@ -1,0 +1,10 @@
+# Runtime dependencies for the RL racing game.
+# Python 3.10+ tested.
+
+gymnasium>=0.29
+stable-baselines3>=2.2
+pygame>=2.5
+numpy>=1.24
+tensorboard>=2.10
+# stable-baselines3 가 torch 를 의존성으로 가져오지만, CUDA 등 명시 설치 시 별도 처리.
+# torch  # sb3 가 자동 설치

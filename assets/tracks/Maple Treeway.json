@@ -1,0 +1,19 @@
+{
+  "name": "Maple Treeway",
+  "difficulty": "easy",
+  "start_angle": 90.0,
+  "checkpoint_order": [
+    {
+      "x": 1530.5,
+      "y": 1422.0
+    },
+    {
+      "x": 1204.5,
+      "y": 4748.0
+    },
+    {
+      "x": 3146.0,
+      "y": 5767.5
+    }
+  ]
+}

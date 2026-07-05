@@ -1,0 +1,115 @@
+# Phase 8-A — CP 순서 검증 (역주행 방지)
+
+direction: down
+
+# ============================================================
+# BEFORE
+# ============================================================
+before: "BEFORE — set 기반 (순서 무관)" {
+  style.font-size: 18
+
+  env_before: "RacingEnv.step()" {
+    style.fill: "#FFE5CC"
+    state: "_checkpoints_hit: set"
+    logic: |md
+      cp_idx = track.checkpoint_index_at(...)
+      if cp_idx not in _checkpoints_hit:
+          _checkpoints_hit.add(cp_idx)
+    |
+  }
+
+  problem: "문제: 0,2,1 순서로 통과해도 lap 인정 → 역주행 트릭 가능" {
+    style.fill: "#FFCCCC"
+  }
+}
+
+# ============================================================
+# AFTER
+# ============================================================
+after: "AFTER — list 기반 (순서 검증)" {
+  style.font-size: 18
+
+  env_after: "RacingEnv.step()" {
+    style.fill: "#CCFFCC"
+    state: "_checkpoints_hit_in_order: list"
+    logic: |md
+      cp_idx = track.checkpoint_index_at(...)
+      expected_next = len(_checkpoints_hit_in_order)
+      if cp_idx == expected_next:
+          _checkpoints_hit_in_order.append(cp_idx)
+      else:
+          # 무시 — 보상 X, lap 인정 X
+    |
+  }
+
+  invariant: "Invariant: list == [0, 1, ..., k]  (1≤k≤N)" {
+    style.fill: "#CFE2FF"
+  }
+
+  semantics: |md
+    어긋난 CP 진입 → 무시 (페널티 X)
+    한 lap 안에 정상 순서 복귀 가능
+    lap 인정 = N_CHECKPOINTS 다 채워짐 +
+              정방향 + lap 라인 entering
+  | {
+    style.fill: "#E5FFE5"
+  }
+}
+
+# ============================================================
+# 검증
+# ============================================================
+tests: "tests/test_checkpoint_order.py (신규 8 케이스)" {
+  shape: rectangle
+  style.fill: "#FFF3CD"
+  txt: |md
+    - test_checkpoint_in_order
+    - test_checkpoint_out_of_order_ignored
+    - test_checkpoint_first_must_be_zero
+    - test_repeat_same_checkpoint_no_double_count
+    - test_new_checkpoint_flag_only_on_in_order
+    - test_lap_completed_requires_all_cps_in_order
+    - test_lap_completed_when_all_cps_in_order
+    - test_reverse_direction_lap_rejected
+  |
+}
+
+total_tests: "전체 테스트: 27 → 35 passed (1.45s)" {
+  style.fill: "#CCFFCC"
+}
+
+# ============================================================
+# 데이터 흐름 (after)
+# ============================================================
+flow: "step() 안 CP 추적 흐름" {
+  shape: sequence_diagram
+
+  car: "Car"
+  track: "Track"
+  env: "RacingEnv"
+  reward: "RewardCalculator"
+
+  env -> car: "update(action)"
+  env -> track: "checkpoint_index_at(car.xy)"
+  track -> env: "cp_idx (or None)"
+  env -> env: "expected_next = len(in_order)"
+  env -> env: "cp_idx == expected_next?"
+  env -> reward: "new_checkpoint=True (or False)"
+}
+
+# ============================================================
+# 트랙 의존성
+# ============================================================
+deps: "CP 순서 정답 출처" {
+  shape: rectangle
+  style.fill: "#FCE5CD"
+  txt: |md
+    현재 (8-A): Track._detect_checkpoints 가 PNG 픽셀 스캔 순서
+                (top-left → bottom-right) 로 부여한 cluster ID
+
+    한계: 트랙 디자인에 따라 detect 순서가 주행 순서와 다를 수 있음
+
+    다음 (8-D): assets/tracks/<name>.json 의 checkpoint_order 가
+                ground truth — 사용자가 명시적으로 지정
+  |
+}

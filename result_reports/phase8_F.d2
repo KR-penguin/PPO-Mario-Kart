@@ -1,0 +1,112 @@
+# Phase 8-F — AI 학습 슬롯 (easy/medium/hard)
+
+direction: down
+
+# ============================================================
+# 슬롯 정의
+# ============================================================
+slots: "config/training.py — AI_SLOTS dict" {
+  style.fill: "#CFE2FF"
+  body: |md
+    AI_SLOTS = {
+        "easy":   500_000,   # 학습 초기, 더 무작위
+        "medium": 750_000,   # 안정화 시작
+        "hard":   1_000_000, # 수렴된 정책
+    }
+    AI_SLOTS_DIR = "assets/ai"
+  |
+}
+
+# ============================================================
+# 파일 흐름
+# ============================================================
+flow: "체크포인트 → 슬롯 export 흐름" {
+  shape: sequence_diagram
+
+  train: "train_ai (modes/train.py)"
+  cb: "CheckpointCallback (50K 마다)"
+  ckpt: "checkpoints/*.zip + *.pkl"
+  export: "ai_loader.export_slots"
+  slot: "assets/ai/{easy,medium,hard}.*"
+
+  train -> cb: "model.learn(1M timesteps)"
+  cb -> ckpt: "50K, 100K, ..., 1M zip+pkl 자동 저장"
+  train -> export: "학습 종료 후 호출"
+  export -> ckpt: "AI_SLOTS 의 step 지점 파일 찾기"
+  export -> slot: "shutil.copy2 — 6 파일 (3 zip + 3 pkl)"
+}
+
+# ============================================================
+# 모듈 API
+# ============================================================
+api: "modes/ai_loader.py — 공개 API" {
+  style.fill: "#D1E7DD"
+  body: |md
+    slot_zip_path(name) → "assets/ai/<name>.zip"
+    slot_vecnorm_path(name) → "assets/ai/<name>_vecnormalize.pkl"
+
+    is_slot_available(name) → bool  (zip+pkl 둘 다 존재)
+
+    export_slots(verbose=True) → dict[name, bool]
+        checkpoints/ 에서 AI_SLOTS step 지점 복사
+
+    load_slot(name) → (PPO, normalize_fn)
+        PPO.load + VecNormalize stats → numpy normalize 함수 반환
+        competition 같이 raw env 사용하는 곳에서 호출
+  |
+}
+
+# ============================================================
+# 의존
+# ============================================================
+deps: "사용처 (현재 + 예정)" {
+  shape: rectangle
+  style.fill: "#FCE5CD"
+  txt: |md
+    현재 (8-F):
+      modes/train.py → export_slots (자동 호출)
+      tools / 사용자 CLI → export_slots (수동)
+
+    예정 (8-G):
+      modes/competition.py → load_slot("easy"/"medium"/"hard") × 5
+      → 1 easy + 2 medium + 2 hard AI 인스턴스 = 6인전 (플레이어 포함)
+  |
+}
+
+# ============================================================
+# 테스트
+# ============================================================
+tests: "tests/test_ai_loader.py (신규 8)" {
+  shape: rectangle
+  style.fill: "#FFF3CD"
+  txt: |md
+    - test_slot_path_helpers
+    - test_is_slot_available_false_when_missing
+    - test_is_slot_available_true_when_both_files
+    - test_export_slots_copies_existing_checkpoints
+    - test_export_slots_creates_target_dir
+    - test_load_slot_raises_when_unknown_name
+    - test_load_slot_raises_when_missing_files
+    - test_load_real_slot_predict  (slot 있으면 PPO smoke)
+  |
+}
+
+total: "전체 테스트: 52 → 60 passed" {
+  style.fill: "#CCFFCC"
+}
+
+# ============================================================
+# 실측 export 결과
+# ============================================================
+result: "phase 8-F 첫 export 실측 (기존 학습된 checkpoints 사용)" {
+  shape: rectangle
+  style.fill: "#E5FFE5"
+  txt: |md
+    [slots] easy ← ./checkpoints/ppo_racing_model_500000_steps.zip
+    [slots] medium ← ./checkpoints/ppo_racing_model_750000_steps.zip
+    [slots] hard ← ./checkpoints/ppo_racing_model_1000000_steps.zip
+
+    assets/ai/ 안에 6 파일 생성 (3 zip + 3 pkl)
+    load_slot('easy') 후 predict → 정상 (action shape (1, 2))
+  |
+}

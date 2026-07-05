@@ -1,0 +1,19 @@
+{
+  "name": "Rainbow Road",
+  "difficulty": "medium",
+  "start_angle": 90.0,
+  "checkpoint_order": [
+    {
+      "x": 4252.5,
+      "y": 2576.0
+    },
+    {
+      "x": 1440.5,
+      "y": 3507.0
+    },
+    {
+      "x": 4434.0,
+      "y": 5839.5
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+# 웹 빌드용 (pygbag) 의존성 — 학습 라이브러리 제외 (PyT* / SB3 / Gymna* / multiproc).
+# pygbag 가 pygame + numpy 를 WASM 으로 처리. SQLite / Tensorboard 도 제외.
+
+pygame>=2.5
+numpy>=1.24
+
+# pygbag 자체는 빌드 도구 — `pip install pygbag`, then `python -m pygbag main_web.py`
+# (배포에는 포함 X)

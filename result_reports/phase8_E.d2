@@ -1,0 +1,116 @@
+# Phase 8-E — 맵 에디터
+
+direction: down
+
+# ============================================================
+# 화면 레이아웃
+# ============================================================
+layout: "에디터 레이아웃" {
+  style.fill: "#CFE2FF"
+  body: |md
+    ┌─────────────────────────┬──────────┐
+    │ 캔버스 (1040×720)        │ 도구 패널 │
+    │                          │ ◉ 도로   │
+    │  좌클릭: 페인트          │ ○ 잔디   │
+    │  우클릭: 잔디 지움       │ ○ CP     │
+    │  마우스 휠: 브러시 ±     │ ○ 골     │
+    │                          │ ○ 지움   │
+    │                          │ 브러시 N │
+    │                          │ 각도 °   │
+    │ ↑→ 좌하: 출발 화살표      │ 안내      │
+    └──────────────────────────┴──────────┘
+  |
+}
+
+# ============================================================
+# 도구
+# ============================================================
+tools: "TOOLS — 5개 도구" {
+  style.fill: "#FFF3CD"
+  body: |md
+    | key    | label      | color (config.colors)           |
+    |--------|------------|----------------------------------|
+    | road   | 도로       | COLOR_ROAD       (195,195,195)   |
+    | grass  | 벽/잔디    | COLOR_GRASS      (130,200,130)   |
+    | cp     | 체크포인트 | COLOR_CHECKPOINT (127,127,127)   |
+    | goal   | 결승선     | COLOR_GOAL       (0,255,0)       |
+    | eraser | 지우개     | COLOR_GRASS                       |
+  |
+}
+
+# ============================================================
+# 저장 흐름
+# ============================================================
+save: "저장 흐름 (S 키)" {
+  shape: sequence_diagram
+
+  editor: "map_editor"
+  osk: "nickname_input"
+  detect: "_detect_cp_order"
+  loader: "map_loader.save_map"
+
+  editor -> osk: "run_nickname_input(default='map_NNN')"
+  osk -> editor: "name"
+  editor -> detect: "BFS connected components"
+  detect -> editor: "[(cx,cy), ...] (스캔 순서)"
+  editor -> loader: "MapData(name, start_angle, cp_order)"
+  loader -> loader: "PNG + JSON 저장"
+}
+
+# ============================================================
+# 조작
+# ============================================================
+controls: "키 매핑" {
+  style.fill: "#D1E7DD"
+  body: |md
+    마우스
+      좌클릭 드래그  : 페인트 (circle + 직전점 사이 line — 빈틈 X)
+      우클릭 드래그  : 잔디색 지움
+      휠            : 브러시 크기 ±2 (clamp 2..120)
+
+    키보드
+      Q / E   : start_angle ± 5° (시각 화살표 좌하 표시)
+      + / -   : 브러시 크기 ±4
+      S       : 저장 (이름 입력 → 자동 default 'map_NNN')
+      L       : 가장 최근 PNG 불러오기 (mtime 기준)
+      C       : 캔버스 클리어
+      ESC     : 메뉴 복귀
+  |
+}
+
+# ============================================================
+# CP 검출
+# ============================================================
+cp_detect: "_detect_cp_order — CP 픽셀 cluster 추출" {
+  style.fill: "#FCE5CD"
+  body: |md
+    1) pygame.surfarray.array3d → COLOR_CHECKPOINT 픽셀 mask
+    2) BFS 4-connected components
+    3) 각 cluster ≥ 30 픽셀 → 평균 (cx, cy) 저장
+    4) cluster 순서 = 픽셀 스캔 순서 (top-left → bottom-right)
+
+    Track._detect_checkpoints 와 동일 알고리즘이지만 surface 입력 직접 받음.
+    저장 시 1회 호출, JSON 의 checkpoint_order 가 됨.
+  |
+}
+
+# ============================================================
+# 테스트
+# ============================================================
+tests: "tests/test_map_editor.py (신규 9)" {
+  shape: rectangle
+  style.fill: "#FFF3CD"
+  txt: |md
+    - test_next_default_name_first
+    - test_next_default_name_skips_existing
+    - test_next_default_name_gaps_skipped
+    - test_detect_cp_order_empty / single_cluster / multiple_clusters
+    - test_detect_cp_order_ignores_tiny_noise
+    - test_map_editor_registered_in_dispatch
+    - test_tools_have_required_colors
+  |
+}
+
+total: "전체 테스트: 69 → 78 passed" {
+  style.fill: "#CCFFCC"
+}

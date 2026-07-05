@@ -1,0 +1,154 @@
+# Phase 9 — 웹 전환 인프라 (pygbag)
+
+direction: down
+
+# ============================================================
+# 진입점 분리
+# ============================================================
+entry: "데스크톱 vs 웹 진입점" {
+  style.fill: "#CFE2FF"
+  body: |md
+    main.py                 — 데스크톱 (기존)
+      pygame.init + FULLSCREEN + 모든 모드 활성
+
+    main_web.py             — 웹 (신규)
+      asyncio.run(main())
+      pygame.SCALED 만 (브라우저 캔버스)
+      WEB_DISABLED_MODES = {train, competition, test, ranking}
+      비활성 모드 선택 시 안내 메시지 + 메뉴 복귀
+      모드 종료 후 await asyncio.sleep(0)
+  |
+}
+
+# ============================================================
+# 의존성 분리
+# ============================================================
+deps: "requirements 두 파일" {
+  style.fill: "#D1E7DD"
+  body: |md
+    requirements.txt (데스크톱)
+      gymnasium / stable-baselines3 / pygame / numpy / tensorboard
+      → torch 자동 설치 (sb3 의존성)
+
+    requirements_web.txt (웹)
+      pygame>=2.5
+      numpy>=1.24
+      → pygbag 가 WASM 으로 transpile 가능
+  |
+}
+
+# ============================================================
+# 빌드 / 배포
+# ============================================================
+build: "빌드 흐름" {
+  shape: sequence_diagram
+
+  dev: "개발자"
+  pygbag: "pygbag"
+  build: "build/web/*"
+  host: "GitHub Pages / Netlify"
+  user: "사용자 브라우저"
+
+  dev -> pygbag: "pip install pygbag"
+  dev -> pygbag: "python -m pygbag main_web.py"
+  pygbag -> build: "index.html + main_web.wasm.zip + assets/"
+  dev -> host: "build/web/ 정적 호스팅"
+  user -> host: "URL 방문"
+  host -> user: "WASM 다운로드 + 실행"
+}
+
+# ============================================================
+# 비활성 모드
+# ============================================================
+disabled: "웹 비활성 모드 (Phase 9 후속에서 해결)" {
+  shape: rectangle
+  style.fill: "#FCE5CD"
+  txt: |md
+    train         — multiprocessing (SubprocVecEnv) 미지원
+    competition   — torch / sb3 의존 (6인전 PPO 추론)
+    test          — torch / sb3 의존 (AI 주행)
+    ranking       — SQLite 미지원 (localStorage 마이그레이션 필요)
+
+    비활성 모드 선택 시:
+      _show_message("이 기능은 데스크톱 전용입니다.") + 2.5초 후 메뉴 복귀
+  |
+}
+
+# ============================================================
+# tools/export_onnx.py
+# ============================================================
+onnx: "ONNX export skeleton (향후 웹에서 AI 동작용)" {
+  style.fill: "#FFF3CD"
+  body: |md
+    export_policy(slot_name)
+      → NotImplementedError (Phase 9 후속)
+      → 실제 변환은 torch.onnx + sb3 policy trace
+
+    export_normalize_stats(slot_name)
+      → 동작 ✓
+      VecNormalize.mean / var / clip / epsilon → JSON
+      웹 측 onnxruntime-web 가 raw obs 정규화에 사용
+  |
+}
+
+# ============================================================
+# 한계
+# ============================================================
+limits: "Phase 9 본 작업의 한계 (사용자 follow-up)" {
+  shape: rectangle
+  style.fill: "#FCE5CD"
+  txt: |md
+    1. 실제 pygbag 빌드 미수행 — 빌드 가능성은 코드 만 점검
+    2. 모드 함수 (play_solo 등) 가 sync — frame 마다 await 없음
+       → 짧은 게임 한정 동작. 긴 모드는 브라우저 freeze 가능
+    3. ranking SQLite → localStorage 마이그레이션 미완
+    4. PPO → ONNX 변환 skeleton 만
+
+    빌드 실행 후 issue 식별 → Phase 9 후속 작업으로 분리
+  |
+}
+
+# ============================================================
+# 테스트
+# ============================================================
+tests: "tests/test_web_build.py (신규 6)" {
+  shape: rectangle
+  style.fill: "#FFF3CD"
+  txt: |md
+    - test_main_web_imports
+    - test_web_disabled_modes_contains_ai_modes
+    - test_requirements_web_excludes_torch
+    - test_web_readme_exists
+    - test_export_onnx_skeleton_raises (NotImplementedError)
+    - test_export_normalize_stats_creates_json
+      (slot 가용 시 JSON 14차원 mean/var 검증)
+  |
+}
+
+total: "전체 테스트: 84 → 90 passed" {
+  style.fill: "#CCFFCC"
+}
+
+# ============================================================
+# Phase 8 + 9 합산
+# ============================================================
+summary: "Phase 8-A ~ 9 통합 요약" {
+  shape: rectangle
+  style.fill: "#E5FFE5"
+  txt: |md
+    | Phase | 변경 LOC | 신규 tests |
+    |-------|---------|-----------|
+    | 8-A   | ~30     | 8         |
+    | 8-B   | ~30     | 5         |
+    | 8-C   | ~100    | 7         |
+    | 8-H   | ~50     | 5         |
+    | 8-F   | ~80     | 8         |
+    | 8-D   | ~200    | 9         |
+    | 8-E   | ~280    | 9         |
+    | 8-G   | ~250    | 6         |
+    | 9     | ~150    | 6         |
+    | 합    | ~1170   | 63 신규    |
+
+    총 테스트: 27 (이전) → 90 (현재)  3.3×
+  |
+}

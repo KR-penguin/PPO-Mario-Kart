@@ -1,0 +1,109 @@
+# Phase 8-H — Multiprocessing 학습 가속
+
+direction: down
+
+# ============================================================
+# 자동 산정
+# ============================================================
+auto_calc: "config/training.py — _auto_n_envs()" {
+  style.fill: "#CFE2FF"
+  body: |md
+    def _auto_n_envs():
+        override = os.environ.get("RACING_N_ENVS")
+        if override: return clamp(int, 1, 64)
+        cpu = os.cpu_count() or 4
+        return max(4, min(16, cpu // 2))
+
+    N_ENVS = _auto_n_envs()   # import 시점
+  |
+}
+
+# ============================================================
+# cpu → n_envs 매핑
+# ============================================================
+mapping: "cpu → n_envs 매핑" {
+  shape: rectangle
+  style.fill: "#FFF3CD"
+  txt: |md
+    | cpu | n_envs |  비고          |
+    |-----|--------|----------------|
+    |  2  |   4    |  하한           |
+    |  4  |   4    |  하한           |
+    |  8  |   4    |  하한           |
+    | 16  |   8    |  정비례         |
+    | 24  |  12    |  (이 시스템)    |
+    | 32  |  16    |  상한           |
+    | 64  |  16    |  상한 (PPO 권장)|
+  |
+}
+
+# ============================================================
+# train.py 변경
+# ============================================================
+train_change: "modes/train.py 변경" {
+  style.fill: "#D1E7DD"
+  body: |md
+    make_vec_env(
+      RacingEnv,
+      n_envs=N_ENVS,
+      vec_env_cls=SubprocVecEnv,
+      vec_env_kwargs={"start_method": "spawn"},   # ← 명시 (Windows/macOS 안전)
+      env_kwargs={"random_spawn": True},
+    )
+
+    + start_t = time.time()
+      model.learn(...)
+    + elapsed = time.time() - start_t
+    + print(f"   소요 {elapsed:.1f}s — 평균 {fps:.0f} steps/sec")
+  |
+}
+
+# ============================================================
+# 예상 속도 향상
+# ============================================================
+expected: "예상 throughput (실측은 학습 후 console)" {
+  shape: rectangle
+  style.fill: "#E5FFE5"
+  txt: |md
+    이전 (n_envs=4)  : ~250  steps/sec  (1M timestep ≈ 67분)
+    이후 (n_envs=12) : ~600-800 (1M ≈ 25-30분)  ← 본 시스템 24 cpu
+
+    향상은 정비례 X — IPC overhead, GIL, 모델 update 가 serial bottleneck
+    추정 2.5~3× 가속.
+  |
+}
+
+# ============================================================
+# 환경변수 override
+# ============================================================
+override: "환경변수 RACING_N_ENVS — 실험용 강제값" {
+  shape: rectangle
+  style.fill: "#FCE5CD"
+  txt: |md
+    $env:RACING_N_ENVS = "16"
+    python main.py
+    # → n_envs=16 강제 적용
+
+    잘못된 값 (abc, 음수) → warning + 자동 산정 fallback
+  |
+}
+
+# ============================================================
+# 테스트
+# ============================================================
+tests: "tests/test_training_config.py (신규 5)" {
+  shape: rectangle
+  style.fill: "#FFF3CD"
+  txt: |md
+    - test_n_envs_within_bounds
+    - test_n_envs_override_via_env_var
+    - test_n_envs_override_clamped       (9999→64, 0→1)
+    - test_n_envs_override_invalid_falls_back
+    - test_auto_n_envs_function_scales_with_cpu
+      (cpu_count monkeypatch)
+  |
+}
+
+total: "전체 테스트: 47 → 52 passed" {
+  style.fill: "#CCFFCC"
+}

@@ -1,0 +1,202 @@
+# Refactor v1 — Before/After 아키텍처
+
+direction: down
+
+# ============================================================
+# BEFORE — 단일 파일 monolith
+# ============================================================
+before: "BEFORE — flat layout (~2190 LOC)" {
+  style.font-size: 18
+
+  main_before: "main.py (327)" {
+    style.fill: "#FFCCCC"
+    txt: "4 모드 함수 + dispatch + boilerplate 중복"
+  }
+  renderer_before: "renderer.py (404)" {
+    style.fill: "#FFCCCC"
+    txt: "HUD/미니맵/sprite/popup/celebration/banners 모두"
+  }
+  env_before: "racing_env.py (232)" {
+    style.fill: "#FFE5CC"
+    txt: "step() 80줄: 충돌+lap+obs+reward 인라인"
+  }
+  track_before: "track.py (182)" {
+    style.fill: "#FFE5CC"
+    txt: "픽셀 조회 + BFS + walkable cells"
+  }
+  input_before: "input_device.py (205)" {
+    style.fill: "#FFE5CC"
+    txt: "Keyboard + Gamepad + Hybrid + nav 매핑"
+  }
+  reward_before: "reward.py (121)" {
+    style.fill: "#FFE5CC"
+    txt: "모든 보상 항목 단일 compute"
+  }
+  config_before: "config.py (83)" {
+    style.fill: "#FFE5CC"
+    txt: "도메인 무관 상수 한 파일"
+  }
+  ui_before: "ui/{button,menu,fonts,celebration} (479)" {
+    style.fill: "#E5E5FF"
+  }
+  tests_before: "tests/ (없음)" {
+    style.fill: "#FF9999"
+  }
+}
+
+# ============================================================
+# AFTER — 도메인 패키지 + 테스트
+# ============================================================
+after: "AFTER — domain packages (~2645 LOC incl. tests)" {
+  style.font-size: 18
+
+  main_after: "main.py (28)" {
+    style.fill: "#CCFFCC"
+    txt: "pygame.init + 메뉴 루프 + dispatch"
+  }
+
+  config_after: "config/" {
+    style.fill: "#CFE2FF"
+    physics: "physics.py — speed/friction/steer"
+    reward: "reward.py — REWARD_* + fast lap"
+    game: "game.py — laps/start/sensors/car size"
+    colors: "colors.py — track pixel contract"
+    ui: "ui.py — screen/gamepad/drift/minimap"
+    training: "training.py — PPO_KWARGS, paths"
+  }
+
+  game_after: "game/" {
+    style.fill: "#D1E7DD"
+    env: "env.py — RacingEnv (orchestrator)"
+    car: "car.py — physics only"
+    track: "track.py — pixel queries"
+    pathfinder: "pathfinder.py — BFS distance map"
+    collision: "collision.py — substep sliding"
+    observation: "observation.py — build obs vector"
+  }
+
+  rewards_after: "rewards/" {
+    style.fill: "#FFF3CD"
+    calc: "calculator.py — composes terms"
+    terms: "terms.py — 7 RewardTerm classes (Strategy)"
+  }
+
+  rendering_after: "rendering/" {
+    style.fill: "#FCE5CD"
+    renderer: "renderer.py (158) — thin orchestrator"
+    sprite: "sprite.py — car PNG + cache"
+    effects: "effects.py — SkidMarks"
+    celebration: "celebration.py — Celebration"
+    components: "components/ — minimap/lap_ui/debug_hud/banners"
+  }
+
+  modes_after: "modes/" {
+    style.fill: "#E2DAF1"
+    manual: "manual.py (25)"
+    train: "train.py (56)"
+    test_mode: "test_mode.py (52)"
+    competition: "competition.py (127)"
+    game_loop: "game_loop.py — handle_frame_chrome + RumbleCooldown"
+    init: "__init__.py — DISPATCH dict"
+  }
+
+  controls_after: "controls/" {
+    style.fill: "#D1ECF1"
+    keyboard: "keyboard.py"
+    gamepad: "gamepad.py"
+    nav: "nav_mapping.py — key bindings 단일 진실"
+    hybrid: "hybrid.py — kb+pad composition"
+  }
+
+  ui_after: "ui/ (기존 유지)" {
+    style.fill: "#E5E5FF"
+    fonts: "fonts.py"
+    button: "button.py — Parallelogram"
+    menu: "menu.py — Main/Pause"
+  }
+
+  tests_after: "tests/ (신규, 27 cases)" {
+    style.fill: "#CCFFCC"
+    reward_t: "test_reward_terms.py (16)"
+    collision_t: "test_collision.py (6)"
+    track_t: "test_track_colors.py (5)"
+  }
+
+  assets_after: "assets/" {
+    style.fill: "#FFE5FF"
+    tracks: "tracks/track.png"
+    cars: "cars/*.png"
+    fonts: "fonts/*.otf"
+  }
+}
+
+# ============================================================
+# 의존 그래프 (After)
+# ============================================================
+deps: "Module dependencies (after)" {
+  style.font-size: 18
+
+  M_main: "main.py"
+  M_modes: "modes/"
+  M_game: "game/"
+  M_rewards: "rewards/"
+  M_rendering: "rendering/"
+  M_controls: "controls/"
+  M_ui: "ui/"
+  M_config: "config/"
+
+  M_main -> M_modes
+  M_main -> M_controls
+  M_main -> M_ui
+  M_modes -> M_game
+  M_modes -> M_controls
+  M_modes -> M_ui
+  M_modes -> M_rendering
+  M_game -> M_rewards
+  M_game -> M_rendering
+  M_rewards -> M_config
+  M_game -> M_config
+  M_rendering -> M_ui
+  M_rendering -> M_config
+  M_controls -> M_config
+  M_ui -> M_config
+}
+
+# ============================================================
+# 핵심 보존 검증
+# ============================================================
+behavior_parity: "행동 보존 검증" {
+  shape: rectangle
+  style.fill: "#E5FFE5"
+  txt: |md
+    | Metric                 | Pre   | Post  |
+    |------------------------|-------|-------|
+    | 30-step forward reward | 101.03| 101.03|
+    | 30-step backward       | 19.55 | 19.55 |
+    | obs shape              | (12,) | (12,) |
+    | model zip 호환         | OK    | OK    |
+
+    버그 발견 + 수정 (collision._slide_axis 인자 순서) →
+    refactor 가 잠재 버그를 표면화한 부산물.
+  |
+}
+
+# ============================================================
+# Commit timeline
+# ============================================================
+commits: "Git history (refactor/v1)" {
+  shape: rectangle
+  style.fill: "#FFF3CD"
+  txt: |md
+    0. snapshot: pre-refactor state (main)
+    1. refactor: split config into domain modules
+    2. refactor: extract reward terms into Strategy pattern
+    3. refactor: split game logic into game/ package
+    4. refactor: decompose renderer into rendering/ package
+    5. refactor: extract game modes + common loop helpers
+    6. refactor: split input_device into controls/ package
+    7. refactor: relocate assets to assets/ directory
+    8. test: add unit tests for reward terms, collision, track
+    9. (예정) Merge --no-ff into main
+  |
+}

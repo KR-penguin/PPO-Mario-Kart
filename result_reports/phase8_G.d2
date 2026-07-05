@@ -1,0 +1,136 @@
+# Phase 8-G — 6인전 competition
+
+direction: down
+
+# ============================================================
+# 구성
+# ============================================================
+roster: "6대 구성" {
+  style.fill: "#CFE2FF"
+  body: |md
+    1 플레이어 + 5 AI
+    AI_LINEUP = ["easy", "medium", "medium", "hard", "hard"]
+
+    슬롯 캐시: medium 1번만 로드, hard 1번만 로드
+    색 배정:
+      플레이어 = session.car_color
+      AI 5명 = 나머지 3색 cycle (중복 허용)
+  |
+}
+
+# ============================================================
+# Racer 데이터 모델
+# ============================================================
+racer: "@dataclass Racer" {
+  style.fill: "#D1E7DD"
+  body: |md
+    name: str           # '플레이어' / 'AI-easy0' / ...
+    env: RacingEnv
+    color: tuple
+    is_player: bool
+    model: PPO | None   # AI 만
+    normalize: Callable # AI 만 (raw obs → normalized)
+    slot: str           # 'player'/'easy'/'medium'/'hard'
+    finished_frame: int | None
+    last_lap: int       # render/display 용
+  |
+}
+
+# ============================================================
+# Setup 흐름
+# ============================================================
+setup: "_setup_racers — 로딩" {
+  shape: sequence_diagram
+
+  fn: "_setup_racers"
+  loader: "ai_loader.load_slot"
+  env: "RacingEnv"
+  stagger: "_stagger_spawn"
+
+  fn -> loader: "is_slot_available 검사 (easy/medium/hard)"
+  loader -> fn: "OK or missing"
+  fn -> loader: "load_slot('easy')  # 캐시"
+  fn -> loader: "load_slot('medium')"
+  fn -> loader: "load_slot('hard')"
+  fn -> env: "RacingEnv() × 6 (BFS × 6)"
+  env -> fn: "user + 5 ai"
+  fn -> stagger: "y ±90 px 분산, 도로 밖이면 fallback"
+}
+
+# ============================================================
+# 메인 루프
+# ============================================================
+loop: "play_competition 매 frame" {
+  shape: sequence_diagram
+
+  user: "사용자"
+  ai: "AI × 5"
+  render: "renderer"
+  celeb: "Celebration"
+  result: "_draw_result"
+
+  user -> user: "device.get_action()"
+  user -> user: "env.step(action)"
+  ai -> ai: "model.predict(normalize(obs))"
+  ai -> ai: "env.step(action) × 5"
+  user -> render: "render(opponents=[(ai.car, ai.color), …])"
+  user -> celeb: "1위면 victory, 그 외 defeat"
+  celeb -> result: "celebration 끝나면 순위표 표시"
+}
+
+# ============================================================
+# 결과 화면
+# ============================================================
+result_ui: "결과 — _draw_result" {
+  style.fill: "#FFF3CD"
+  body: |md
+    반투명 검정 overlay (alpha 120) + 6 행:
+
+    1위  ★ 플레이어     —  812f (13.53s)
+    2위    AI-hard0    —  945f
+    3위    AI-hard1    —  1023f
+    4위    AI-medium0  —  1240f
+    5위    AI-medium1  —  1380f
+    6위    AI-easy0    —  미완 (4/5랩)
+
+    사용자 행 ★ + 빨강 배경
+    안내: "R/B: 재시작, ESC: 메뉴"
+  |
+}
+
+# ============================================================
+# 성능 / 한계
+# ============================================================
+perf: "성능 우려" {
+  shape: rectangle
+  style.fill: "#FCE5CD"
+  txt: |md
+    매 frame:
+      6 env.step    (collision substep + sensor + reward)
+      5 model.predict (PPO MlpPolicy forward, torch CPU)
+      1 render (6 차 + UI)
+
+    추정: ~33ms / frame → 30 FPS 한계 근처
+    측정 → 60 FPS 못 맞추면 AI 격 frame (action repeat) 도입
+  |
+}
+
+# ============================================================
+# 테스트
+# ============================================================
+tests: "tests/test_competition_helpers.py (신규 6)" {
+  shape: rectangle
+  style.fill: "#FFF3CD"
+  txt: |md
+    - test_ai_lineup_composition (1 easy + 2 med + 2 hard)
+    - test_assign_ai_colors_excludes_player_color
+    - test_assign_ai_colors_cycle_when_n_gt_pool
+    - test_assign_ai_colors_fallback_when_player_not_in_options
+    - test_racer_dataclass_defaults
+    - test_countdown_schedule_total (210 frames)
+  |
+}
+
+total: "전체 테스트: 78 → 84 passed" {
+  style.fill: "#CCFFCC"
+}

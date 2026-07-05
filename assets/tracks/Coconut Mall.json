@@ -1,0 +1,19 @@
+{
+  "name": "Coconut Mall",
+  "difficulty": "hard",
+  "start_angle": 90.0,
+  "checkpoint_order": [
+    {
+      "x": 1975.5,
+      "y": 1915.0
+    },
+    {
+      "x": 3360.5,
+      "y": 2768.0
+    },
+    {
+      "x": 1898,
+      "y": 4040
+    }
+  ]
+}
