@@ -1,0 +1,82 @@
+# Phase 3 — Start point + Lazy renderer
+
+direction: down
+
+overview: "Phase 3 — config-driven start + headless training" {
+  style.font-size: 20
+
+  config: "config.py" {
+    style.fill: "#FFF3CD"
+    txt: |md
+      START_X = 180.0
+      START_Y = 200.0
+      START_ANGLE = 0.0  (+x = 오른쪽)
+    |
+  }
+
+  car: "Car.reset()" {
+    style.fill: "#CFE2FF"
+    txt: |md
+      Before: self.x = WIDTH//2 (640)
+              self.y = HEIGHT//2 (360)
+              self.angle = 90.0
+      After:  self.x = START_X
+              self.y = START_Y
+              self.angle = START_ANGLE
+    |
+  }
+
+  env: "RacingEnv.__init__()" {
+    style.fill: "#E5FFE5"
+    txt: |md
+      Before:
+        self.renderer.init_pygame()  ← 학습 모드에서도 윈도우 생성
+        self.track.load()
+      After:
+        # renderer.init_pygame 제거 (lazy)
+        self.track.load()
+    |
+  }
+
+  track: "Track.load()" {
+    style.fill: "#D1ECF1"
+    txt: |md
+      Before:
+        img = pygame.image.load(path).convert()
+        → display 없으면 pygame.error
+      After:
+        if not pygame.get_init(): pygame.init()
+        img = pygame.image.load(path)
+        try: img = img.convert()
+        except pygame.error: pass  # headless OK
+    |
+  }
+
+  config -> car: "spawn"
+  env -> track: "load (no convert in headless)"
+}
+
+modes: "모드별 pygame 사용" {
+  shape: rectangle
+  style.font-size: 16
+  txt: |md
+    | Mode    | pygame.init | display.set_mode | track.convert |
+    |---------|-------------|------------------|----------------|
+    | train   | ✓ (lazy)    | ✗                | ✗ (skip)       |
+    | manual  | ✓           | ✓ (on render)    | ✓ (on render 시 변환 안 됨, 그대로 사용) |
+    | test    | ✓           | ✓ (on render)    | ✓ (마찬가지)    |
+  |
+}
+
+smoke_test: "Headless smoke test 결과" {
+  shape: rectangle
+  style.fill: "#E2DAF1"
+  txt: |md
+    $ python -c "from racing_env import RacingEnv; env=RacingEnv(); ..."
+    obs shape: (9,)
+    after 5 steps: reward=0.216
+    car position: 187.0, 200.0 (출발점에서 우측 7px 진행)
+    visited cells: 1
+    headless OK ✓
+  |
+}

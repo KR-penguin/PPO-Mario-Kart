@@ -1,0 +1,180 @@
+# Phase 7 — Menu / Pause / Fonts / Parallelogram / Celebration
+
+direction: down
+
+# ============================================================
+# 전체 아키텍처 (after Phase 7)
+# ============================================================
+arch: "Overall (after Phase 7)" {
+  style.font-size: 20
+
+  main: "main.py" {
+    style.fill: "#FFF3CD"
+    main_loop: "main() loop"
+    play_manual
+    train_ai
+    test_ai
+    play_competition
+  }
+
+  ui: "ui/" {
+    style.fill: "#CFE2FF"
+    fonts: "fonts.py\n(title/body)"
+    button: "button.py\nParallelogramButton(30°)"
+    menu: "menu.py\nrun_main_menu\nrun_pause_menu"
+    celebration: "celebration.py\nCelebration"
+  }
+
+  input_dev: "input_device.HybridInput\n(+ nav edge-detect)" {
+    style.fill: "#D1ECF1"
+  }
+
+  env: "RacingEnv / Car / Track" {
+    style.fill: "#D1E7DD"
+  }
+
+  renderer: "GameRenderer\n(skid off, raycast=debug toggle)" {
+    style.fill: "#FCE5CD"
+  }
+
+  main.main_loop -> ui.menu: "run_main_menu"
+  main.main_loop -> main.play_manual
+  main.main_loop -> main.train_ai
+  main.main_loop -> main.test_ai
+  main.main_loop -> main.play_competition
+
+  main.play_manual -> ui.menu: "run_pause_menu (ESC/Start)"
+  main.play_competition -> ui.menu
+  main.test_ai -> ui.menu
+
+  ui.menu -> ui.button
+  ui.menu -> ui.fonts
+  ui.celebration -> ui.fonts
+
+  main.play_manual -> input_dev: "get_action / nav / pause"
+  main.play_competition -> input_dev
+  main.play_competition -> ui.celebration: "start on win"
+
+  main.play_manual -> env
+  main.play_competition -> env
+  env -> renderer
+}
+
+# ============================================================
+# 메뉴 흐름 (State Machine)
+# ============================================================
+flow: "메뉴/게임 state machine" {
+  style.font-size: 18
+
+  s_main: "MainMenu" {
+    style.fill: "#FFE680"
+  }
+  s_manual: "Manual"
+  s_train: "Train AI"
+  s_test: "Test AI"
+  s_comp: "Competition"
+  s_pause: "Pause Menu" {
+    style.fill: "#E6E6E6"
+  }
+  s_quit: "Quit" {
+    style.fill: "#FFCCCC"
+  }
+
+  s_main -> s_manual:  "Manual"
+  s_main -> s_train:   "Train AI"
+  s_main -> s_test:    "Test AI"
+  s_main -> s_comp:    "Competition"
+  s_main -> s_quit:    "Quit"
+
+  s_manual -> s_pause: "ESC/Start"
+  s_test -> s_pause:   "ESC/Start"
+  s_comp -> s_pause:   "ESC/Start"
+
+  s_pause -> s_manual: "Resume"
+  s_pause -> s_main:   "Quit to Menu"
+  s_pause -> s_quit:   "X (window close)"
+
+  s_train -> s_main: "학습 완료 시"
+}
+
+# ============================================================
+# 입력 통합
+# ============================================================
+input_unify: "HybridInput 입력 통합" {
+  shape: rectangle
+  style.fill: "#D1ECF1"
+  txt: |md
+    update_nav_state() 매 프레임 호출:
+      prev = cur
+      cur = read_raw()
+
+    nav_up/down/left/right/confirm/cancel/is_pause_pressed:
+      edge = cur AND NOT prev
+
+    매핑:
+      up      = ↑/W,  D-pad ↑,  Left stick Y < -0.5
+      down    = ↓/S,  D-pad ↓,  Left stick Y >  0.5
+      confirm = Enter/Space,    A button
+      cancel  = ESC,            B button
+      pause   = ESC,            Start button (#7)
+  |
+}
+
+# ============================================================
+# Button 평행사변형 30°
+# ============================================================
+button_geom: "Parallelogram 30°" {
+  shape: rectangle
+  style.fill: "#E5FFE5"
+  txt: |md
+    skew = h × tan(30°) / 2  ≈ 0.289 × h
+
+    polygon (시계방향):
+      (cx - w/2 + skew, cy - h/2)   ← 좌상 (오른쪽으로 skew)
+      (cx + w/2 + skew, cy - h/2)   ← 우상
+      (cx + w/2 - skew, cy + h/2)   ← 우하
+      (cx - w/2 - skew, cy + h/2)   ← 좌하 (왼쪽으로 -skew)
+
+    색: idle 빨강 / hover/selected 어두운 빨강 / pressed 더 어두움.
+    라벨 노랑 (메뉴 노란 배경 contrast).
+  |
+}
+
+# ============================================================
+# Celebration
+# ============================================================
+celeb: "Celebration (승리 이펙트)" {
+  shape: rectangle
+  style.fill: "#FFE5FF"
+  txt: |md
+    start(label, color):
+      160 _Particle 생성 (random x, vy>0, gravity=0.25)
+      duration = 180 frames (3초)
+
+    update_and_draw(screen) 매 프레임:
+      - 가장자리 깜빡임 (16frame 주기)
+      - 모든 파티클 update + draw (회전 사각형)
+      - 펄스 글자: scale = 1 + 0.1 sin(frames × 0.25)
+      - 검정 외곽 4방향 offset 으로 텍스트 외곽선
+
+    active == True 동안 result banner 안 그림 → 끝나면 "Press R" 안내.
+  |
+}
+
+# ============================================================
+# 자국/flashlight 제거
+# ============================================================
+removed: "회색 원 + flashlight 제거" {
+  shape: rectangle
+  style.fill: "#FFDDDD"
+  txt: |md
+    renderer.render():
+      # 드리프트 자국:
+      if False:  ← 비활성 (사용자 요청)
+        skid_marks.maybe_add / draw
+
+      # 레이캐스트(노란 선 = flashlight):
+      if sensors and self.show_overlay:   ← F1 디버그 토글 시에만
+        draw raycast lines
+  |
+}

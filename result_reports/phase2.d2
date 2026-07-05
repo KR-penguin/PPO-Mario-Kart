@@ -1,0 +1,84 @@
+# Phase 2 — Reward redesign with Coverage bonus
+
+direction: down
+
+phase2_overview: "Phase 2 Overview — Reward Strategy" {
+  style.font-size: 20
+
+  env: "RacingEnv.step()" {
+    style.fill: "#D1E7DD"
+    update_car: "car.update(steer, accel)"
+    collide: "Substep sliding collision\n→ collided flag"
+    goal_check: "is_goal? → reached_goal flag"
+    delegate: "reward = reward_calc.compute(\n  car, collided, reached_goal)"
+    obs: "obs = _get_obs()"
+    stuck: "stuck_detector.update/check"
+    ret: "return obs, reward,\n  terminated, truncated, info"
+
+    update_car -> collide
+    collide -> goal_check
+    goal_check -> delegate
+    delegate -> obs
+    obs -> stuck
+    stuck -> ret
+  }
+
+  reward: "reward.py — RewardCalculator (Strategy)" {
+    style.fill: "#CFE2FF"
+
+    reset_m: "reset()\n_visited.clear()"
+    compute_m: "compute(car, *, collided, reached_goal) → float" {
+      fwd: "1) forward_norm = max(0, speed)/MAX_SPEED\nr += forward_norm * W_FWD"
+      cov: "2) cell = (x//32, y//32)\nif cell not in _visited:\n  _visited.add(cell); r += W_COV"
+      wall: "3) if collided: r += W_WALL"
+      live: "4) r += W_LIVE  (every frame)"
+      goal: "5) if reached_goal: r += W_GOAL"
+
+      fwd -> cov -> wall -> live -> goal
+    }
+  }
+
+  env.delegate -> reward.compute_m
+}
+
+constants: "config.py — Reward weights" {
+  shape: rectangle
+  style.font-size: 16
+  txt: |md
+    | Key                     | Value | Why                                     |
+    |-------------------------|-------|------------------------------------------|
+    | REWARD_FORWARD_SPEED    |  1.0  | 전진(>0)만 보상, MAX_SPEED 로 정규화      |
+    | REWARD_WALL_PENALTY     | -0.5  | 벽 닿은 프레임당 작은 음수              |
+    | REWARD_COVERAGE_NEW     |  5.0  | 새 32px 그리드 셀 방문 시                |
+    | REWARD_LIVING_COST      | -0.01 | 매 프레임 (빨리 가게 유도)               |
+    | REWARD_GOAL             | 1000  | 도달 시 큰 보너스                        |
+    | COVERAGE_CELL_SIZE      | 32    | 셀 크기                                  |
+  |
+}
+
+why_coverage: "Why Coverage bonus?" {
+  shape: rectangle
+  style.fill: "#FFF3CD"
+  txt: |md
+    이전: `speed * 0.2` 만 보상
+    → 트랙 한 구석에서 빙빙 돌아도 누적 보상 동일
+    → 골 방향 신호 X → 학습 곤란
+
+    Coverage:
+    - 새 셀 첫 방문에만 +5
+    - 같은 자리 재방문 시 보상 0
+    - 자연스럽게 "멀리, 새 영역으로" 유도
+    - 트랙 따라 진행할수록 누적 보상 ↑
+    - 수동 체크포인트 안 찍어도 자동 진행도 신호
+  |
+}
+
+solid: "SOLID 관점" {
+  shape: rectangle
+  style.fill: "#E2DAF1"
+  txt: |md
+    - SRP: 보상 계산 = RewardCalculator 단일 책임
+    - OCP: 새 항목(중심선 거리 등) 추가 시 reward.py 만 수정
+    - DIP: Env 는 reset/compute 인터페이스에만 의존
+  |
+}

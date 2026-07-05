@@ -1,0 +1,88 @@
+# Phase 4 — Training Infrastructure
+
+direction: down
+
+train_pipeline: "train_ai() pipeline" {
+  style.font-size: 20
+
+  step1: "make_vec_env(RacingEnv, n_envs=4,\n  vec_env_cls=SubprocVecEnv)" {
+    style.fill: "#CFE2FF"
+  }
+  step2: "VecNormalize(\n  norm_obs=True,\n  norm_reward=True,\n  clip_obs=10.0)" {
+    style.fill: "#D1ECF1"
+  }
+  step3: "PPO('MlpPolicy', env, **PPO_KWARGS)" {
+    style.fill: "#D1E7DD"
+  }
+  step4: "CheckpointCallback(\n  save_freq=50K/N_ENVS,\n  save_vecnormalize=True,\n  save_path=./checkpoints)" {
+    style.fill: "#FFF3CD"
+  }
+  step5: "model.learn(total_timesteps=300_000,\n  callback=checkpoint_cb)" {
+    style.fill: "#FCE5CD"
+  }
+  step6: "model.save(MODEL_NAME)\nenv.save(VECNORM_FILE)" {
+    style.fill: "#E2DAF1"
+  }
+
+  step1 -> step2 -> step3 -> step5
+  step4 -> step5
+  step5 -> step6
+}
+
+ppo_hyperparams: "PPO_KWARGS" {
+  shape: rectangle
+  style.font-size: 16
+  txt: |md
+    | Key             | Value | Note                              |
+    |-----------------|-------|-----------------------------------|
+    | learning_rate   | 3e-4  | sb3 zoo default                   |
+    | n_steps         | 2048  | rollout length per env            |
+    | batch_size      | 64    | mini-batch size                   |
+    | n_epochs        | 10    | reuse rollout N times             |
+    | gamma           | 0.99  | discount                          |
+    | gae_lambda      | 0.95  | GAE bias-variance                 |
+    | clip_range      | 0.2   | PPO surrogate clip                |
+    | ent_coef        | 0.01  | exploration bonus                 |
+    | vf_coef         | 0.5   | value loss weight                 |
+    | max_grad_norm   | 0.5   | gradient clipping                 |
+  |
+}
+
+eval_pipeline: "test_ai() pipeline" {
+  style.font-size: 20
+
+  e1: "make_vec_env(n_envs=1, DummyVecEnv)"
+  e2: "VecNormalize.load(VECNORM_FILE)\n→ training=False\n→ norm_reward=False"
+  e3: "PPO.load(MODEL_FILE, env=env)"
+  e4: "loop:\n  predict(deterministic=False)\n  env.step\n  inner_env.render()"
+
+  e1 -> e2 -> e3 -> e4
+}
+
+artifacts: "산출물" {
+  shape: rectangle
+  style.fill: "#FFE5E5"
+  txt: |md
+    | File                       | Purpose                                |
+    |----------------------------|----------------------------------------|
+    | ppo_racing_model.zip       | PPO 정책/value/optimizer                |
+    | vec_normalize.pkl          | obs/reward 정규화 stats (test 필수)      |
+    | tb_logs/                   | TensorBoard 학습 로그                   |
+    | checkpoints/ppo_racing_*.zip | 50K step 마다 자동 저장                 |
+  |
+}
+
+tensorboard_metrics: "TensorBoard 핵심 지표" {
+  shape: rectangle
+  style.fill: "#E5FFE5"
+  txt: |md
+    - rollout/ep_rew_mean        — 우상향 = 학습 진행
+    - rollout/ep_len_mean        — 짧아지면 골 빨리 가는 정책 학습 중
+    - train/policy_loss          — 안정적 감소
+    - train/value_loss           — 안정적 감소
+    - train/entropy_loss         — 너무 빨리 0 가까이 가면 조기 수렴 위험
+    - train/explained_variance   — 0~1, 1 가까울수록 critic 정확
+    - train/approx_kl            — 너무 크면 update 과격 (~0.02 권장)
+    - train/clip_fraction        — 클리핑 비율 (0.1~0.3 정상)
+  |
+}

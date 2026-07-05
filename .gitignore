@@ -1,0 +1,41 @@
+<<<<<<< HEAD
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual env
+venv/
+env/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# RL training artifacts (재현 가능 / 큼)
+ppo_racing_model.zip
+vec_normalize.pkl
+checkpoints/
+tb_logs/
+ppo_racing_model/
+
+# pytest
+.pytest_cache/
+.coverage
+htmlcov/
+
+# fonts/cars 압축본 (원본 풀어진 폴더만 추적)
+fonts/*.zip
+=======
+checkpoints/
+tb_logs/
+>>>>>>> 83848c8 (chore: ignore generated training artifacts)

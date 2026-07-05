@@ -1,0 +1,80 @@
+# Phase 5 — Visual debug overlay
+
+direction: down
+
+render_flow: "render flow (Phase 5)" {
+  style.font-size: 20
+
+  env_render: "RacingEnv.render()" {
+    style.fill: "#D1E7DD"
+    txt: |md
+      sensors = car.get_sensor_data(track)
+      overlay = {
+        visited_cells, cell_size,
+        frames, total_reward
+      }
+      renderer.render(car, track, sensors, overlay)
+    |
+  }
+
+  renderer: "GameRenderer.render(...)" {
+    style.fill: "#FCE5CD"
+
+    init: "init_pygame()  (lazy)"
+    bg: "fill background\nblit track surface"
+    events: "process events\n→ QUIT / F1 toggle"
+    coverage: "if overlay.visited_cells and show_overlay:\n  for cell in visited_cells:\n    draw_rect(60,200,80,70)\n  (off-screen culled)" {
+      style.fill: "#E5FFE5"
+    }
+    sensors: "draw raycast lines (yellow)"
+    car_draw: "rotate + blit car"
+    hud: "_draw_hud(): frame, reward, cells,\n  speed, angle, pos, hint" {
+      style.fill: "#FFF3CD"
+    }
+    flip: "pygame.display.flip()\nclock.tick(FPS)"
+
+    init -> bg -> events -> coverage -> sensors -> car_draw -> hud -> flip
+  }
+
+  env_render -> renderer.init
+}
+
+overlay_keys: "overlay dict 키" {
+  shape: rectangle
+  style.font-size: 16
+  txt: |md
+    | Key            | Type          | Source                          |
+    |----------------|---------------|----------------------------------|
+    | visited_cells  | set[(cx,cy)]  | reward_calc.visited_cells       |
+    | cell_size      | int           | config.COVERAGE_CELL_SIZE (32)   |
+    | frames         | int           | env.frames                      |
+    | total_reward   | float         | env._total_reward (step 누적)    |
+  |
+}
+
+hud_design: "HUD 표시" {
+  shape: rectangle
+  style.fill: "#E2DAF1"
+  txt: |md
+    좌상단에 반투명 검정 배경 + 흰 글자:
+      frame:  142
+      reward: +27.61
+      cells:  4
+      speed:  +6.42
+      angle:  0.0
+      x,y:    258, 200
+      F1: toggle overlay
+
+    F1 누르면 coverage + HUD 모두 끄고 켬.
+  |
+}
+
+solid: "SOLID" {
+  shape: rectangle
+  style.fill: "#CFE2FF"
+  txt: |md
+    SRP: 시각화 = Renderer
+    OCP: overlay 키 추가만으로 새 시각화 가능
+    DIP: Renderer 가 RewardCalculator 의 구체 클래스에 비의존 (dict 만 봄)
+  |
+}

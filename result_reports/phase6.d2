@@ -1,0 +1,189 @@
+# Phase 6 — Controller + Debug-off + Drift Effect
+
+direction: down
+
+# ============================================================
+# 전체 아키텍처 (after Phase 6)
+# ============================================================
+arch: "Overall (after Phase 6)" {
+  style.font-size: 20
+
+  main: "main.py" {
+    style.fill: "#FFF3CD"
+    play_manual
+    play_competition
+    train_ai
+    test_ai
+  }
+
+  input: "input_device.py (신규)" {
+    style.fill: "#CFE2FF"
+    HybridInput
+    KeyboardInput
+    GamepadInput
+  }
+
+  env: "RacingEnv" {
+    style.fill: "#D1E7DD"
+  }
+
+  car: "Car (last_steering 추가)" {
+    style.fill: "#CFE2FF"
+  }
+
+  renderer: "GameRenderer (show_overlay=False default)" {
+    style.fill: "#FCE5CD"
+  }
+
+  effects: "effects.py (신규)" {
+    style.fill: "#E2DAF1"
+    SkidMarks
+  }
+
+  reward: "RewardCalculator"
+  track: "Track"
+
+  main.play_manual -> input.HybridInput: "device.get_action"
+  main.play_competition -> input.HybridInput
+  main.play_manual -> env
+  main.play_competition -> env
+  env -> car
+  env -> renderer
+  env -> reward
+  env -> track
+  renderer -> effects.SkidMarks
+  input.HybridInput -> input.KeyboardInput
+  input.HybridInput -> input.GamepadInput
+}
+
+# ============================================================
+# 6-B InputDevice Strategy
+# ============================================================
+input_strategy: "Phase 6-B — InputDevice Strategy" {
+  style.font-size: 18
+
+  kb: "KeyboardInput" {
+    style.fill: "#E5FFE5"
+    txt: |md
+      LEFT/RIGHT → steer
+      UP/DOWN    → accel
+      R          → reset
+    |
+  }
+  gp: "GamepadInput (Xbox 4세대)" {
+    style.fill: "#E5FFE5"
+    txt: |md
+      axis 0 (LX, 부호 반전) → steer
+      axis 5 (RT) - axis 4 (LT) → accel
+        (raw -1..+1 → 0..1 정규화)
+      button 1 (B) → reset
+      deadzone: |v| < 0.15 → 0
+    |
+  }
+  hy: "HybridInput" {
+    style.fill: "#FFF3CD"
+    txt: |md
+      __init__:
+        try: GamepadInput(0)
+        except IndexError: gamepad=None
+      get_action():
+        kb_a, gp_a 둘 다 read
+        축마다 |값| 큰 쪽 채택
+      is_reset_pressed():
+        kb.R or gp.B
+    |
+  }
+
+  kb -> hy: "compose"
+  gp -> hy: "compose (optional)"
+}
+
+# ============================================================
+# 6-C Drift Effect
+# ============================================================
+drift: "Phase 6-C — Drift / SkidMarks" {
+  style.font-size: 18
+
+  car_update: "Car.update(steer, accel)" {
+    txt: |md
+      ...기존 물리 + self.last_steering = steer
+    |
+  }
+
+  judge: "Drift 판정\nslip = |last_steering| * (|speed|/MAX_SPEED)\nif slip > DRIFT_INTENSITY(0.3)" {
+    shape: diamond
+    style.fill: "#FFD699"
+  }
+
+  add: "SkidMarks.maybe_add(car)" {
+    style.fill: "#AAFFAA"
+    txt: |md
+      뒷바퀴 좌/우 2점 (트랙 절대좌표):
+        back = car - forward*15
+        left  = back + left_normal*8
+        right = back - left_normal*8
+      deque.append (maxlen=SKIDMARK_MAX=2000)
+    |
+  }
+
+  draw: "SkidMarks.draw(screen, cam_x, cam_y, W, H)" {
+    style.fill: "#AAFFAA"
+    txt: |md
+      for (px,py) in points:
+        sx, sy = px-cam_x, py-cam_y
+        if on-screen:
+          screen.set_at((sx,sy), (40,40,40))
+          screen.set_at((sx+1,sy), (40,40,40))
+    |
+  }
+
+  render_flow: "Renderer.render() 안 위치" {
+    style.fill: "#FCE5CD"
+    txt: |md
+      screen.fill(...)
+      blit(track)
+      → skid_marks.maybe_add(car)
+      → for opp: maybe_add(opp.car)
+      → skid_marks.draw(...)
+      draw opponents
+      draw user car
+      draw HUD (if show_overlay)
+    |
+  }
+
+  car_update -> judge -> add -> draw
+  draw -> render_flow
+}
+
+# ============================================================
+# 6-A — show_overlay default
+# ============================================================
+debug_off: "Phase 6-A — Debug off default" {
+  shape: rectangle
+  style.fill: "#E2DAF1"
+  txt: |md
+    GameRenderer.__init__:
+      Before: self.show_overlay = True
+      After:  self.show_overlay = False
+
+    F1 키 토글 동작은 그대로.
+    HUD + coverage overlay + result banner 모두 이 플래그에 의존.
+  |
+}
+
+# ============================================================
+# 학습 영향
+# ============================================================
+training_impact: "학습 영향 확인" {
+  shape: rectangle
+  style.fill: "#D1ECF1"
+  txt: |md
+    학습 모드는 env.render() 호출 X → 다음 모두 안 돌아감:
+      - SkidMarks.maybe_add / draw
+      - HUD 렌더
+      - show_overlay 플래그
+    따라서 학습 throughput 영향 0.
+
+    InputDevice 도 매뉴얼/competition 한정 → 학습 영향 0.
+  |
+}
